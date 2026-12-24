@@ -1,0 +1,16 @@
+services:
+  stremio:
+    image: stremio/server:latest
+    container_name: cinema-stremio
+    environment:
+      - TZ=${TZ}
+      - NO_CORS=1
+    volumes:
+      - ${BASE_DIR:-/srv/cinema}/config/stremio:/root/.stremio-server
+    ports:
+      - "${PORT_STREMIO}:11470"
+    cpus: "2.0"
+    mem_limit: 1g
+    networks:
+      - cinema_net
+    restart: "no"

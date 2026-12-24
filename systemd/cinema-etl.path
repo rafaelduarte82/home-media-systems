@@ -1,0 +1,9 @@
+[Unit]
+Description=Vigia gatilho de download concluido do qBittorrent
+
+[Path]
+PathChanged=/srv/cinema/downloads/.etl-trigger
+Unit=cinema-etl.service
+
+[Install]
+WantedBy=multi-user.target

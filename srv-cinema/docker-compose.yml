@@ -1,0 +1,12 @@
+include:
+  - compose.d/jellyfin.yml
+  - compose.d/qbittorrent.yml
+  - compose.d/prowlarr.yml
+  - compose.d/central.yml
+  - compose.d/stremio.yml
+  - compose.d/sunshine-proxy.yml
+  - compose.d/etl-mgr.yml
+
+networks:
+  cinema_net:
+    driver: bridge

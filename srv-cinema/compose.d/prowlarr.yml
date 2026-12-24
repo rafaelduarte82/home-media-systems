@@ -1,0 +1,17 @@
+services:
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: cinema-prowlarr
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+    volumes:
+      - ${BASE_DIR:-/srv/cinema}/config/prowlarr:/config
+    ports:
+      - "${PORT_PROWLARR}:9696"
+    cpus: "1.0"
+    mem_limit: ${MEM_PROWLARR:-512m}
+    networks:
+      - cinema_net
+    restart: "no"

@@ -1,0 +1,12 @@
+.env
+*.env
+*.log
+*.mp4
+*.mkv
+*.bak
+network_guard.conf
+srv-cinema/config/
+srv-cinema/downloads/
+srv-cinema/cache/
+__pycache__/
+.history/

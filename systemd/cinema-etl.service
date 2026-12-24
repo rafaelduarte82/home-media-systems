@@ -1,0 +1,8 @@
+[Unit]
+Description=Disparo imediato do ETL Cinema (LG 4K VA-API)
+
+[Service]
+Type=oneshot
+# Ajuste para o usuário local dono de /srv/cinema
+User=SEU_USUARIO
+ExecStart=/srv/cinema/scripts/etl-queue.sh

@@ -1,0 +1,15 @@
+services:
+  etl-mgr:
+    build: ../etl-mgr
+    container_name: cinema-etl-mgr
+    restart: unless-stopped
+    ports:
+      - "${PORT_ETL_MGR:-42014}:42014"
+    environment:
+      - TV_MAX_BITRATE_4K=${TV_MAX_BITRATE_4K:-14M}
+      - TV_MAX_BITRATE_1080P=${TV_MAX_BITRATE_1080P:-6M}
+      - TV_AUDIO_BITRATE=${TV_AUDIO_BITRATE:-448k}
+      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
+    volumes:
+      - ${MEDIA_DIR:-/srv/cinema/downloads}:/data/downloads
+      - /tmp/etl-media.log:/tmp/etl-media.log:ro

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ETL Manager — Central Cinema</title>
+<style>
+  :root { --bg:#0f141e; --card:#171e2c; --border:#263044; --text:#e2e8f0; --muted:#8b9bb4; --accent:#38bdf8; --green:#22c55e; --amber:#f59e0b; --red:#ef4444; }
+  * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+  body { margin:0; padding:14px; background:var(--bg); color:var(--text); font-size:13px; }
+  body.embed { padding:6px 2px; background:transparent; }
+  .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .header h2 { margin:0; font-size:16px; }
+  .grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+  .box { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px; }
+  .box h3 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 8px; border-radius:7px; background:#111722; border:1px solid transparent; margin-bottom:6px; cursor:default; }
+  .item:hover { border-color:#2c3a54; }
+  .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; font-weight:500; cursor:help; }
+  .name:hover { color:var(--accent); }
+  .actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .meta { color:var(--muted); font-size:11px; white-space:nowrap; }
+  .save-ok { color:var(--green); font-weight:600; }
+  .pill { padding:2px 7px; border-radius:99px; font-size:11px; font-weight:600; }
+  .p-run { background:rgba(245,158,11,.15); color:var(--amber); }
+  .p-ok  { background:rgba(34,197,94,.15); color:var(--green); }
+  .btn-del { background:rgba(239,68,68,.15); color:var(--red); border:1px solid rgba(239,68,68,.35); border-radius:6px; padding:3px 7px; font-size:11px; cursor:pointer; white-space:nowrap; }
+  .btn-del:hover { background:var(--red); color:#fff; }
+  .btn-del-lg { background:rgba(245,158,11,.12); color:var(--amber); border:1px solid rgba(245,158,11,.35); border-radius:6px; padding:3px 7px; font-size:11px; cursor:pointer; white-space:nowrap; }
+  .btn-del-lg:hover { background:var(--amber); color:#0b1019; }
+  #modal { position:fixed; display:none; z-index:999; width:340px; max-width:92vw; background:#0b1019; border:1px solid var(--accent); border-radius:10px; padding:12px; box-shadow:0 12px 32px rgba(0,0,0,.65); pointer-events:none; }
+  #modal h4 { margin:0 0 8px; font-size:12px; color:var(--accent); word-break:break-all; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:11px; }
+  .cols b { display:block; color:var(--muted); margin-bottom:4px; text-transform:uppercase; font-size:10px; }
+  .cols div p { margin:3px 0; line-height:1.35; }
+</style>
+</head>
+<body>
+<div class="header" id="topHeader">
+  <h2>⚙️ ETL Manager — LG 4K VA-API</h2>
+  <span class="meta" id="refreshInfo">Atualizando...</span>
+</div>
+
+<div id="activeBox"></div>
+
+<div class="grid">
+  <div class="box"><h3>Na Fila <span id="qCount">0</span></h3><div id="qList"></div></div>
+  <div class="box">
+    <h3>
+      <span>Concluídos (_LG4K) <span id="dCount" style="color:var(--text)">0</span></span>
+      <button id="btnDelAll" class="btn-del" style="display:none" onclick="delAllOrig()">🗑 Apagar Todos</button>
+    </h3>
+    <div id="dList"></div>
+  </div>
+</div>
+
+<div id="modal"></div>
+
+<script>
+const isEmbed = new URLSearchParams(location.search).get("embed") === "1";
+if (isEmbed) { document.body.classList.add("embed"); document.getElementById("topHeader").style.display = "none"; }
+
+const modal = document.getElementById("modal");
+const cache = {};
+let hoverTimer = null;
+
+function esc(s) { return (s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
+
+async function showModal(e, rel, name) {
+  clearTimeout(hoverTimer);
+  modal.style.display = "block";
+  positionModal(e);
+  modal.innerHTML = `<h4>${name}</h4><span class="meta">Inspecionando streams via ffprobe...</span>`;
+  if (!cache[rel]) {
+    const r = await fetch(`/api/inspect?rel=${encodeURIComponent(rel)}`);
+    cache[rel] = await r.json();
+  }
+  const d = cache[rel];
+  if (d.error) { modal.innerHTML = `<h4>${name}</h4><span class="meta">${d.error}</span>`; return; }
+  modal.innerHTML = `
+    <h4>${name}</h4>
+    <div class="cols">
+      <div><b>Original</b>
+        <p>Codec: ${d.orig.codec} (${d.orig.depth})</p>
+        <p>Res: ${d.orig.res} • ${d.orig.bitrate}</p>
+        <p>Áudio: ${d.orig.audios.join(", ")}</p>
+        <p>Legendas: ${d.orig.subs.slice(0,4).join(", ")}</p>
+      </div>
+      <div><b>Destino (_LG4K)</b>
+        <p>${d.dest.codec}</p>
+        <p>${d.dest.container} • ${d.dest.bitrate}</p>
+        <p>Áudio: ${d.dest.audio}</p>
+        <p>${d.dest.subs}</p>
+      </div>
+    </div>`;
+}
+
+function positionModal(e) {
+  const x = Math.min(e.clientX + 14, window.innerWidth - 355);
+  const y = Math.min(e.clientY + 14, window.innerHeight - 190);
+  modal.style.left = Math.max(8, x) + "px";
+  modal.style.top = Math.max(8, y) + "px";
+}
+function hideModal() { hoverTimer = setTimeout(() => modal.style.display = "none", 80); }
+
+async function delOrig(rel, name) {
+  if (!confirm(`Apagar o arquivo ORIGINAL?\n\n${name}\n\n(A versão _LG4K.mp4 será mantida)`)) return;
+  const r = await fetch("/api/delete-original", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({rel}) });
+  const j = await r.json();
+  if (!j.ok) alert(j.error || "Erro ao apagar");
+  load();
+}
+
+async function delTranscoded(rel, name) {
+  if (!confirm(`Apagar o arquivo TRANSCODIFICADO (_LG4K)?\n\n${name}\n\n(Se o original ainda existir, o ETL pode reconverter no próximo ciclo)`)) return;
+  const r = await fetch("/api/delete-transcoded", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({rel}) });
+  const j = await r.json();
+  if (!j.ok) alert(j.error || "Erro ao apagar");
+  load();
+}
+
+async function delAllOrig() {
+  if (!confirm("Apagar TODOS os arquivos originais que já possuem versão _LG4K.mp4 pronta?")) return;
+  const r = await fetch("/api/delete-all-originals", { method:"POST" });
+  const j = await r.json();
+  if (!j.ok) alert(j.error || "Erro ao apagar");
+  load();
+}
+
+function fmtSize(i) {
+  if (!i.has_original || !i.size_gb) return `${i.lg_size_gb} GB`;
+  const pct = Math.round((1 - (i.lg_size_gb / i.size_gb)) * 100);
+  const sign = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
+  return `${i.size_gb} → ${i.lg_size_gb} GB <span class="save-ok">(${sign})</span>`;
+}
+
+async function load() {
+  const r = await fetch("/api/status");
+  const data = await r.json();
+  document.getElementById("refreshInfo").textContent = "Atualizado " + new Date().toLocaleTimeString();
+
+  const ab = document.getElementById("activeBox");
+  ab.innerHTML = data.active
+    ? `<div class="box" style="margin-bottom:10px;border-color:var(--amber)">
+         <h3>Processando Agora <span class="pill p-run">${data.active.speed}</span></h3>
+         <div class="item"><span class="name">${data.active.info || "Transcodificando via VA-API..."}</span><span class="meta">⏱ ${data.active.time}</span></div>
+       </div>`
+    : "";
+
+  document.getElementById("qCount").textContent = data.queue.length;
+  document.getElementById("qList").innerHTML = data.queue.length
+    ? data.queue.map(i => `<div class="item">
+        <span class="name" title="${i.name}" onmouseenter="showModal(event,'${esc(i.rel)}','${esc(i.name)}')" onmousemove="positionModal(event)" onmouseleave="hideModal()">${i.name}</span>
+        <span class="meta">${i.size_gb} GB</span></div>`).join("")
+    : `<span class="meta">Nenhum arquivo aguardando na fila.</span>`;
+
+  const origCount = data.done.filter(i => i.has_original).length;
+  const btnAll = document.getElementById("btnDelAll");
+  btnAll.style.display = origCount > 0 ? "inline-block" : "none";
+  btnAll.textContent = `🗑 Apagar Todos (${origCount})`;
+
+  document.getElementById("dCount").textContent = data.done.length;
+  document.getElementById("dList").innerHTML = data.done.length
+    ? data.done.map(i => `<div class="item">
+        <span class="name" title="${i.lg_name}" onmouseenter="showModal(event,'${esc(i.rel)}','${esc(i.name)}')" onmousemove="positionModal(event)" onmouseleave="hideModal()">${i.lg_name}</span>
+        <span class="actions">
+          <span class="meta">${fmtSize(i)}</span>
+          ${i.has_original ? `<button class="btn-del" onclick="delOrig('${esc(i.rel)}','${esc(i.name)}')">🗑 Orig</button>` : `<span class="pill p-ok">Limpo</span>`}
+          <button class="btn-del-lg" onclick="delTranscoded('${esc(i.lg_rel)}','${esc(i.lg_name)}')">🗑 _LG4K</button>
+        </span></div>`).join("")
+    : `<span class="meta">Nenhuma conversão concluída ainda.</span>`;
+}
+load();
+setInterval(load, 8000);
+</script>
+</body>
+</html>

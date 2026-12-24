@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Central Cinema</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font-family: system-ui, sans-serif; background:#0f1115; color:#e6e8ec; overflow:hidden; }
+  body.resizing { user-select:none; -webkit-user-select:none; }
+
+  #top-bar {
+    position:fixed; top:0; left:50%; transform:translateX(-50%); z-index:100;
+    padding:8px 14px; max-width:98vw;
+    background:rgba(23,26,35,0.96); border:1px solid #2d3343; border-top:none;
+    border-radius:0 0 10px 10px; box-shadow:0 4px 16px rgba(0,0,0,0.5);
+    transition:transform 0.3s ease, opacity 0.3s ease;
+  }
+  #top-bar.hidden { transform:translate(-50%, -110%); opacity:0; pointer-events:none; }
+  .nav-grid {
+    display:grid; grid-template-columns:repeat(5, minmax(84px, 1fr)); gap:6px 8px; align-items:center; text-align:center;
+  }
+  .tbtn { width:100%; padding:5px 10px; font-size:0.8rem; border-radius:6px; border:1px solid #334155; background:#1e293b; color:#cbd5e1; cursor:pointer; }
+  .tbtn.active { background:#2563eb; border-color:#3b82f6; color:#fff; }
+  .tbtn.stremio.active { background:#7c3aed; border-color:#8b5cf6; color:#fff; }
+  .tbtn.sunshine.active { background:#d97706; border-color:#f59e0b; color:#fff; }
+  .ext-link { display:block; color:#93c5fd; text-decoration:none; font-size:0.78rem; padding:3px 7px; border-radius:5px; }
+  .ext-link:hover { background:#1e293b; color:#fff; }
+
+  .layout { display:flex; flex-direction:column; height:100vh; padding:36px 12px 12px 12px; gap:0; }
+  .pane { background:#141720; border:1px solid #222736; border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
+  .off { display:none !important; }
+  .pane-head { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:#191d29; border-bottom:1px solid #222736; font-size:0.9rem; font-weight:600; color:#cbd5e1; }
+  .pane-body { padding:10px 12px; overflow-y:auto; flex:1; }
+
+  .full-view { height:100vh; width:100vw; padding:36px 12px 12px 12px; display:flex; flex-direction:column; }
+  .full-frame { width:100%; height:100%; border:1px solid #222736; border-radius:10px; background:#0b0d12; }
+
+  .splitter-h { height:10px; cursor:ns-resize; display:flex; align-items:center; justify-content:center; flex:0 0 10px; touch-action:none; }
+  .splitter-h::after { content:""; width:48px; height:4px; border-radius:2px; background:#2d3343; }
+  .splitter-h:hover::after, .splitter-h.active::after { background:#60a5fa; }
+
+  .splitter-v { width:12px; cursor:ew-resize; display:flex; align-items:center; justify-content:center; flex:0 0 12px; touch-action:none; }
+  .splitter-v::after { content:""; height:48px; width:4px; border-radius:2px; background:#2d3343; }
+  .splitter-v:hover::after, .splitter-v.active::after { background:#60a5fa; }
+
+  #pane-search { flex:0 0 auto; height:60px; min-height:58px; max-height:70vh; }
+  #pane-search.solo { flex:1 1 auto !important; height:auto !important; max-height:none !important; }
+  #pane-etl { flex:0 0 auto; height:220px; min-height:110px; max-height:55vh; }
+  #pane-etl iframe { width:100%; height:100%; border:none; background:transparent; }
+
+  .search-bar { display:flex; gap:8px; padding:10px 12px; align-items:center; }
+  input[type=text], select { padding:8px 10px; border-radius:7px; border:1px solid #334155; background:#1a1e29; color:#fff; font-size:0.9rem; }
+  input[type=text] { flex:1; min-width:120px; }
+  button.primary { padding:8px 14px; border:none; border-radius:7px; background:#2563eb; color:#fff; font-weight:600; cursor:pointer; }
+  button.ok { background:#16a34a; color:#fff; border:none; padding:6px 10px; border-radius:6px; }
+  button.ghost { background:transparent; border:1px solid #334155; color:#94a3b8; padding:6px 10px; border-radius:7px; cursor:pointer; font-size:0.8rem; }
+
+  .q-actions { display:flex; gap:4px; align-items:center; }
+  .ibtn { background:#242a38; border:1px solid #334155; color:#cbd5e1; border-radius:5px; padding:2px 7px; font-size:0.75rem; cursor:pointer; }
+  .ibtn.del:hover { background:#991b1b; border-color:#dc2626; color:#fff; }
+
+  #bottom-split { display:flex; flex:1; min-height:0; }
+  #pane-queue { flex:0 0 30%; min-width:160px; }
+  #pane-library { flex:1 1 0%; min-width:160px; }
+  #pane-queue.solo, #pane-library.solo { flex:1 1 100% !important; max-width:100% !important; }
+
+  .row { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#1a1e29; padding:8px 10px; border-radius:7px; margin-bottom:7px; font-size:0.85rem; }
+  .meta { font-size:0.75rem; color:#94a3b8; margin-top:2px; }
+  .bar-bg { background:#262b38; height:6px; border-radius:4px; overflow:hidden; margin-top:5px; width:100%; }
+  .bar-fg { background:#22c55e; height:100%; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(125px, 1fr)); gap:12px; }
+  .card { background:#1a1e29; border-radius:8px; overflow:hidden; text-decoration:none; color:#e6e8ec; display:flex; flex-direction:column; }
+  .card:hover { outline:2px solid #60a5fa; }
+  .card img { width:100%; aspect-ratio:2/3; object-fit:cover; background:#242936; }
+  .card .info { padding:7px; font-size:0.82rem; }
+  .card .yr { font-size:0.74rem; color:#94a3b8; }
+  .muted { color:#64748b; font-size:0.85rem; }
+
+  @media (max-width: 760px) {
+    html, body { overflow:auto; }
+    .nav-grid { grid-template-columns:repeat(5, minmax(56px, 1fr)); gap:4px; }
+    .layout { height:auto; min-height:100vh; padding:42px 8px 12px 8px; gap:10px; }
+    #pane-search { height:auto; min-height:0; max-height:none; }
+    #pane-search.expanded #results { max-height:48vh; }
+    #pane-etl { height:260px; }
+    .search-bar { flex-direction:column; align-items:stretch; }
+    .search-bar input[type=text], .search-bar select, .search-bar button { width:100%; }
+    .splitter-h, .splitter-v { display:none !important; }
+    #bottom-split { flex-direction:column; gap:10px; }
+    #pane-queue { flex:none; min-width:0; max-height:42vh; }
+    #pane-library { flex:none; min-width:0; }
+  }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+  <div class="nav-grid">
+    <button class="tbtn active central-btn" onclick="handleCentralToggle('pane-search', this)">Busca</button>
+    <button class="tbtn active central-btn" onclick="handleCentralToggle('pane-queue', this)">Downloads</button>
+    <button class="tbtn active central-btn" onclick="handleCentralToggle('pane-library', this)">Filmes</button>
+    <button id="btn-stremio" class="tbtn stremio" onclick="toggleMode('stremio')">Stremio</button>
+    <button id="btn-sunshine" class="tbtn sunshine" onclick="toggleMode('sunshine')">Sunshine</button>
+
+    <a id="lnk-pr" class="ext-link" target="_blank">Prowlarr ↗</a>
+    <a id="lnk-qb" class="ext-link" target="_blank">qBit ↗</a>
+    <a id="lnk-jf" class="ext-link" target="_blank">Jellyfin ↗</a>
+    <a id="lnk-st" class="ext-link" target="_blank">Stremio ↗</a>
+    <a id="lnk-su" class="ext-link" target="_blank">Sunshine ↗</a>
+  </div>
+</div>
+
+<div id="view-central" class="layout">
+  <div id="pane-search" class="pane">
+    <div class="search-bar">
+      <input id="q" type="text" placeholder="Buscar filme, série, livro ou game..." onkeydown="if(event.key==='Enter') doSearch()">
+      <select id="preset"></select>
+      <button class="primary" onclick="doSearch()">Buscar</button>
+      <button id="btn-collapse" class="ghost" style="display:none" onclick="collapseSearch()">Recolher</button>
+    </div>
+    <div id="results" class="pane-body" style="padding-top:0;"></div>
+  </div>
+
+  <div id="split-h1" class="splitter-h" title="Arraste para redimensionar a busca"></div>
+
+  <div id="pane-etl" class="pane">
+    <div class="pane-head">
+      <span>⚙️ ETL de Mídia (LG 4K)</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="ghost" style="padding:2px 8px;font-size:0.75rem;" onclick="toggleEtlCollapse(this)">Recolher</button>
+        <a id="lnk-etl" class="ext-link" target="_blank">ETL Mgr ↗</a>
+      </div>
+    </div>
+    <iframe id="etl-frame"></iframe>
+  </div>
+
+  <div id="split-h2" class="splitter-h" title="Arraste para redimensionar o ETL"></div>
+
+  <div id="bottom-split">
+    <div id="pane-queue" class="pane">
+      <div class="pane-head"><span>Downloads</span><a id="lnk-qb2" class="ext-link" target="_blank">qBitTorrent ↗</a></div>
+      <div id="queue" class="pane-body muted">Carregando...</div>
+    </div>
+
+    <div id="split-v" class="splitter-v" title="Arraste para redimensionar Downloads / Filmes"></div>
+
+    <div id="pane-library" class="pane">
+      <div class="pane-head"><span>Prontos para Assistir</span><a id="lnk-jf2" class="ext-link" target="_blank">Jellyfin ↗</a></div>
+      <div class="pane-body"><div id="library" class="grid"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="view-stremio" class="full-view off">
+  <iframe id="stremio-frame" class="full-frame" allowfullscreen></iframe>
+</div>
+
+<div id="view-sunshine" class="full-view off">
+  <iframe id="sunshine-frame" class="full-frame" allowfullscreen></iframe>
+</div>
+
+<script>
+  var host = window.location.hostname;
+  var jfPort = '42001';
+  var stremioUrl = '';
+  var sunshineUrl = '';
+  var activeMode = 'central';
+  var hideTimer = null;
+
+  var topBar = document.getElementById('top-bar');
+  var viewCentral = document.getElementById('view-central');
+  var viewStremio = document.getElementById('view-stremio');
+  var viewSunshine = document.getElementById('view-sunshine');
+  var stremioFrame = document.getElementById('stremio-frame');
+  var sunshineFrame = document.getElementById('sunshine-frame');
+  var btnStremio = document.getElementById('btn-stremio');
+  var btnSunshine = document.getElementById('btn-sunshine');
+  var paneSearch = document.getElementById('pane-search');
+  var paneEtl = document.getElementById('pane-etl');
+  var bottomSplit = document.getElementById('bottom-split');
+  var paneQueue = document.getElementById('pane-queue');
+  var paneLib = document.getElementById('pane-library');
+  var splitH1 = document.getElementById('split-h1');
+  var splitH2 = document.getElementById('split-h2');
+  var splitV = document.getElementById('split-v');
+
+  function isMobile() { return window.innerWidth <= 760; }
+
+  function showBar() {
+    topBar.classList.remove('hidden');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function() { topBar.classList.add('hidden'); }, 5000);
+  }
+  document.addEventListener('mousemove', function(e) { if (e.clientY <= 36) showBar(); });
+  document.addEventListener('touchstart', function(e) {
+    if (e.touches && e.touches[0] && e.touches[0].clientY <= 50) showBar();
+  });
+  topBar.addEventListener('mouseenter', function() { clearTimeout(hideTimer); });
+  topBar.addEventListener('mouseleave', function() {
+    hideTimer = setTimeout(function() { topBar.classList.add('hidden'); }, 5000);
+  });
+  showBar();
+
+  function setMode(mode) {
+    activeMode = mode;
+    var isCentral = (mode === 'central');
+    viewCentral.classList.toggle('off', !isCentral);
+    viewStremio.classList.toggle('off', mode !== 'stremio');
+    viewSunshine.classList.toggle('off', mode !== 'sunshine');
+    btnStremio.classList.toggle('active', mode === 'stremio');
+    btnSunshine.classList.toggle('active', mode === 'sunshine');
+    if (mode === 'stremio' && !stremioFrame.src && stremioUrl) stremioFrame.src = stremioUrl;
+    if (mode === 'sunshine' && !sunshineFrame.src && sunshineUrl) sunshineFrame.src = sunshineUrl;
+  }
+  function toggleMode(mode) {
+    setMode(activeMode === mode ? 'central' : mode);
+  }
+  function handleCentralToggle(id, btn) {
+    if (activeMode !== 'central') { setMode('central'); return; }
+    document.getElementById(id).classList.toggle('off');
+    btn.classList.toggle('active');
+    syncLayout();
+  }
+  function toggleEtlCollapse(btn) {
+    var fr = document.getElementById('etl-frame');
+    var collapsed = fr.style.display === 'none';
+    fr.style.display = collapsed ? 'block' : 'none';
+    paneEtl.style.height = collapsed ? '220px' : '38px';
+    paneEtl.style.minHeight = collapsed ? '110px' : '38px';
+    btn.textContent = collapsed ? 'Recolher' : 'Expandir';
+  }
+
+  function syncLayout() {
+    var searchOff = paneSearch.classList.contains('off');
+    var queueOff = paneQueue.classList.contains('off');
+    var libOff = paneLib.classList.contains('off');
+    var bottomEmpty = queueOff && libOff;
+
+    bottomSplit.classList.toggle('off', bottomEmpty);
+    splitH1.classList.toggle('off', searchOff);
+    splitH2.classList.toggle('off', bottomEmpty);
+    splitV.classList.toggle('off', queueOff || libOff);
+
+    paneSearch.classList.toggle('solo', !searchOff && bottomEmpty);
+    paneQueue.classList.toggle('solo', !queueOff && libOff);
+    paneLib.classList.toggle('solo', !libOff && queueOff);
+  }
+
+  var dragging = null;
+  splitH1.addEventListener('pointerdown', function(e) {
+    e.preventDefault(); dragging = 'h1'; splitH1.classList.add('active'); document.body.classList.add('resizing');
+  });
+  splitH2.addEventListener('pointerdown', function(e) {
+    e.preventDefault(); dragging = 'h2'; splitH2.classList.add('active'); document.body.classList.add('resizing');
+  });
+  splitV.addEventListener('pointerdown', function(e) {
+    e.preventDefault(); dragging = 'v'; splitV.classList.add('active'); document.body.classList.add('resizing');
+  });
+  window.addEventListener('pointermove', function(e) {
+    if (!dragging) return;
+    if (dragging === 'h1') {
+      var h = Math.max(58, Math.min(window.innerHeight * 0.70, e.clientY - 36));
+      paneSearch.style.height = h + 'px';
+    } else if (dragging === 'h2') {
+      var topEtl = paneEtl.getBoundingClientRect().top;
+      var h2 = Math.max(110, Math.min(window.innerHeight * 0.55, e.clientY - topEtl));
+      paneEtl.style.height = h2 + 'px';
+    } else if (dragging === 'v') {
+      var rect = bottomSplit.getBoundingClientRect();
+      var pct = Math.max(15, Math.min(85, ((e.clientX - rect.left) / rect.width) * 100));
+      paneQueue.style.flex = '0 0 ' + pct.toFixed(1) + '%';
+    }
+  });
+  window.addEventListener('pointerup', function() {
+    if (!dragging) return;
+    dragging = null;
+    splitH1.classList.remove('active'); splitH2.classList.remove('active'); splitV.classList.remove('active');
+    document.body.classList.remove('resizing');
+  });
+
+  function collapseSearch() {
+    paneSearch.classList.remove('expanded');
+    if (!isMobile()) paneSearch.style.height = '60px';
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('btn-collapse').style.display = 'none';
+  }
+
+  function getJson(url, cb) {
+    fetch(url).then(function(r) { return r.json(); }).then(cb).catch(function() {});
+  }
+
+  function init() {
+    getJson('/api/config', function(cfg) {
+      jfPort = cfg.port_jellyfin;
+      var stPort = cfg.port_stremio || '42010';
+      var suPort = cfg.port_sunshine || '42013';
+      var etlPort = cfg.port_etl_mgr || '42014';
+      var srv = encodeURIComponent('http://' + host + ':' + stPort);
+      stremioUrl = 'https://app.strem.io/shell-v4.4/?streamingServer=' + srv + '#/';
+      sunshineUrl = 'http://' + host + ':' + suPort + '/';
+
+      document.getElementById('lnk-etl').href = 'http://' + host + ':' + etlPort;
+      document.getElementById('etl-frame').src = 'http://' + host + ':' + etlPort + '/?embed=1';
+      document.getElementById('lnk-jf').href = document.getElementById('lnk-jf2').href = 'http://' + host + ':' + cfg.port_jellyfin;
+      document.getElementById('lnk-pr').href = 'http://' + host + ':' + cfg.port_prowlarr;
+      document.getElementById('lnk-qb').href = document.getElementById('lnk-qb2').href = 'http://' + host + ':' + cfg.port_qbit;
+      document.getElementById('lnk-st').href = stremioUrl;
+      document.getElementById('lnk-su').href = sunshineUrl;
+    });
+
+    getJson('/api/presets', function(presets) {
+      var sel = document.getElementById('preset');
+      sel.innerHTML = Object.keys(presets).map(function(k) {
+        return '<option value="' + k + '">' + presets[k].label + '</option>';
+      }).join('');
+    });
+
+    loadQueue();
+    loadLibrary();
+    setInterval(loadQueue, 5000);
+  }
+
+  function doSearch() {
+    var q = document.getElementById('q').value.trim();
+    if (!q) return;
+    paneSearch.classList.add('expanded');
+    if (!isMobile() && paneSearch.offsetHeight < 220) paneSearch.style.height = '42vh';
+    document.getElementById('btn-collapse').style.display = 'inline-block';
+    var preset = document.getElementById('preset').value;
+    var box = document.getElementById('results');
+    box.innerHTML = '<div class="muted">Buscando nos indexadores...</div>';
+    fetch('/api/search?q=' + encodeURIComponent(q) + '&preset=' + preset)
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (!data.length) { box.innerHTML = '<div class="muted">Nenhum resultado com esse filtro.</div>'; return; }
+        box.innerHTML = data.map(function(it, idx) {
+          return '<div class="row"><div><strong>' + it.title + '</strong><div class="meta">' +
+            it.size_gb + ' GB • ' + it.seeders + ' seeders • ' + it.indexer + '</div></div>' +
+            '<button class="primary" id="btn-' + idx + '" onclick="doGrab(\'' + encodeURIComponent(it.guid) + '\',' + it.indexerId + ',' + idx + ')">Baixar</button></div>';
+        }).join('');
+      })
+      .catch(function() { box.innerHTML = '<div class="muted">Erro na busca.</div>'; });
+  }
+
+  function doGrab(guidEnc, indexerId, idx) {
+    var btn = document.getElementById('btn-' + idx);
+    btn.disabled = true; btn.textContent = '...';
+    fetch('/api/grab', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({guid: decodeURIComponent(guidEnc), indexerId: indexerId, preset: document.getElementById('preset').value})
+    }).then(function(res) {
+      if (res.ok) { btn.className = 'ok'; btn.textContent = 'Na fila ✓'; loadQueue(); }
+      else { btn.disabled = false; btn.textContent = 'Erro'; }
+    });
+  }
+
+  function torrentAction(hash, action) {
+    if (action === 'delete' && !confirm('Remover este torrent e seus arquivos do disco?')) return;
+    fetch('/api/torrent/' + action, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({hash: hash, delete_files: true})
+    }).then(function() { loadQueue(); });
+  }
+
+  function loadQueue() {
+    getJson('/api/queue', function(data) {
+      var box = document.getElementById('queue');
+      if (data.auth_required) { box.innerHTML = '<div class="muted">qBittorrent pediu login.</div>'; return; }
+      if (!data.items.length) { box.innerHTML = '<div class="muted">Nenhum download ativo.</div>'; return; }
+      box.innerHTML = data.items.map(function(t) {
+        var isPaused = t.state.indexOf('stopped') === 0 || t.state.indexOf('paused') === 0;
+        var toggleAct = isPaused ? 'resume' : 'pause';
+        var toggleIcon = isPaused ? '▶' : '⏸';
+        return '<div class="row" style="flex-direction:column;align-items:stretch;">' +
+          '<div style="display:flex;justify-content:space-between;gap:6px;"><strong style="word-break:break-word;">' + t.name + '</strong><span style="white-space:nowrap;">' + t.progress + '%</span></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:6px;">' +
+            '<div class="meta" style="margin:0;">' + t.speed_mb + ' MB/s • S:' + t.seeds + '/' + t.seeds_total + ' • L:' + t.leechs + '/' + t.leechs_total + '</div>' +
+            '<div class="q-actions">' +
+              '<button class="ibtn" onclick="torrentAction(\'' + t.hash + '\',\'' + toggleAct + '\')">' + toggleIcon + '</button>' +
+              '<button class="ibtn del" onclick="torrentAction(\'' + t.hash + '\',\'delete\')">🗑</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="bar-bg"><div class="bar-fg" style="width:' + t.progress + '%"></div></div></div>';
+      }).join('');
+    });
+  }
+
+  function loadLibrary() {
+    getJson('/api/library', function(data) {
+      var box = document.getElementById('library');
+      if (!data.length) { box.innerHTML = '<div class="muted">Nenhum item na biblioteca.</div>'; return; }
+      box.innerHTML = data.map(function(it) {
+        var url = 'http://' + host + ':' + jfPort + '/web/#/details?id=' + it.id;
+        return '<a class="card" href="' + url + '" target="_blank">' +
+          '<img src="/api/poster/' + it.id + '" alt="">' +
+          '<div class="info"><strong>' + it.name + '</strong><div class="yr">' + (it.year || '') + '</div></div></a>';
+      }).join('');
+    });
+  }
+
+  init();
+</script>
+</body>
+</html>

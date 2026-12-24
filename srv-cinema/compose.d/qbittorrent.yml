@@ -1,0 +1,22 @@
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: cinema-qbittorrent
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - WEBUI_PORT=8080
+    volumes:
+      - ${BASE_DIR:-/srv/cinema}/config/qbittorrent:/config
+      - ${MEDIA_DIR:-/srv/cinema/downloads}:/downloads
+      - ${BASE_DIR:-/srv/cinema}/vuetorrent:/vuetorrent:ro
+    ports:
+      - "${PORT_QBIT}:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    cpus: "2.0"
+    mem_limit: ${MEM_QBIT:-1g}
+    networks:
+      - cinema_net
+    restart: "no"

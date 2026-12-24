@@ -1,0 +1,25 @@
+services:
+  central:
+    build: ${BASE_DIR:-/srv/cinema}/central
+    container_name: cinema-central
+    environment:
+      - TZ=${TZ}
+      - PROWLARR_API_KEY=${PROWLARR_API_KEY}
+      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY}
+      - QBIT_USER=${QBIT_USER}
+      - QBIT_PASS=${QBIT_PASS}
+      - PORT_JELLYFIN=${PORT_JELLYFIN}
+      - PORT_PROWLARR=${PORT_PROWLARR}
+      - PORT_QBIT=${PORT_QBIT}
+      - PORT_STREMIO=${PORT_STREMIO:-42010}
+      - PORT_SUNSHINE=${PORT_SUNSHINE:-42013}
+      - PORT_ETL_MGR=${PORT_ETL_MGR:-42014}
+    volumes:
+      - ${BASE_DIR:-/srv/cinema}/central/presets.json:/app/presets.json:ro
+    ports:
+      - "${PORT_CENTRAL}:8000"
+    cpus: "0.5"
+    mem_limit: ${MEM_CENTRAL:-256m}
+    networks:
+      - cinema_net
+    restart: "no"

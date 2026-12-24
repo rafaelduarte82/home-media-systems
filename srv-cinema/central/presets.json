@@ -1,0 +1,7 @@
+{
+  "filmes": { "label": "Filmes (4–20 GB)", "min_gb": 4, "max_gb": 20, "min_seeders": 4, "block": ["av1", "2160p", "4k", "dv", "hdr", "xxx"], "save_path": "/downloads/filmes" },
+  "series": { "label": "Séries / Leves (1–5 GB)", "min_gb": 1, "max_gb": 5, "min_seeders": 4, "block": ["av1", "2160p", "4k", "dv", "hdr", "xxx"], "save_path": "/downloads/series" },
+  "livros": { "label": "Livros / HQs / Mangás", "min_gb": 0, "max_gb": 2, "min_seeders": 1, "block": ["xxx"], "save_path": "/downloads/livros" },
+  "games":  { "label": "Games / ROMs", "min_gb": 0, "max_gb": 120, "min_seeders": 1, "block": ["xxx"], "save_path": "/downloads/games" },
+  "todos":  { "label": "Todos (Sem filtro)", "min_gb": 0, "max_gb": 999, "min_seeders": 0, "block": [], "save_path": "/downloads/filmes" }
+}
